@@ -88,6 +88,7 @@
         .input-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; margin-bottom: 10px; }
         .group-a { background: #fff5f0; border: 1px solid #ffe0d0; }
         .group-b { background: #f0f7ff; border: 1px solid #d0e7ff; }
+        .group-layout { background: #f9f9f9; border: 1px solid #eee; }
         .section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
         .section-header strong { font-size: 15px; color: #444; }
         .input-row { display: flex; gap: 8px; align-items: flex-end; width: 100%; }
@@ -96,7 +97,7 @@
         input, select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; background: white; color: #333; width: 100%; box-sizing: border-box; }
         .color-picker { width: 100%; height: 38px; border: 2px solid #999; border-radius: 4px; cursor: pointer; padding: 0; background: none; appearance: none; -webkit-appearance: none; }
         
-        .switch-btn { width: 100%; padding: 12px; background: #333; color: white; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 14px; -webkit-tap-highlight-color: transparent; margin-bottom: 15px; }
+        .switch-btn { width: 100%; padding: 12px; background: #333; color: white; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 14px; -webkit-tap-highlight-color: transparent; margin-bottom: 10px; }
         .switch-btn:active { background: #000; transform: scale(0.98); }
         
         .share-btn { 
@@ -161,9 +162,79 @@
         #view-label { position: absolute; bottom: 20px; right: 15px; background: rgba(0,0,0,0.7); color: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: bold; z-index: 90; pointer-events: none; }
         #canvas-container { width: 100vw; height: 100vh; cursor: move; touch-action: none; }
         .crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; border: 2px solid rgba(0,0,0,0.15); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+        .vr-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, #6c5ce7, #00b8d9); color: white; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; font-size: 15px; -webkit-tap-highlight-color: transparent; margin-bottom: 6px; box-shadow: 0 4px 14px rgba(108,92,231,0.35); }
+        .vr-btn:active { transform: scale(0.98); }
+        .vr-hint { font-size: 10px; color: #999; text-align: center; line-height: 1.5; margin-bottom: 12px; }
+        #vr-divider { display: none; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(0,0,0,0.85); z-index: 95; pointer-events: none; }
+        body.vr-mode #ui-panel, body.vr-mode #view-label, body.vr-mode .crosshair { display: none !important; }
+        body.vr-mode #vr-divider { display: block; }
+        body.vr-mode { background: #000; }
+        #vr-toast { display: none; position: fixed; top: 16px; left: 50%; transform: translateX(-50%); max-width: 90vw; background: rgba(0,0,0,0.85); color: #ffffff; padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: bold; line-height: 1.5; text-align: center; z-index: 300; box-sizing: border-box; }
+        #orientation-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            background: rgba(0, 0, 0, 0.9);
+            color: #ffffff;
+            z-index: 200;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+        #orientation-overlay .icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            animation: rotate-hint 2s infinite ease-in-out;
+        }
+        #orientation-overlay p {
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1.6;
+            margin: 0;
+        }
+        #orientation-overlay .sub {
+            font-size: 12px;
+            font-weight: normal;
+            color: #cccccc;
+            margin-top: 8px;
+        }
+        #orientation-overlay .cancel-btn {
+            margin-top: 24px;
+            padding: 10px 28px;
+            background: transparent;
+            color: #ffffff;
+            border: 1px solid rgba(255,255,255,0.6);
+            border-radius: 25px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        @keyframes rotate-hint {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-90deg); }
+        }
     </style>
 </head>
 <body>
+
+<div id="vr-toast">ジャイロの許可が得られませんでした。左右分割表示のみで開始します（ドラッグで見回せます）。</div>
+
+<div id="orientation-overlay">
+    <div class="icon">📱</div>
+    <p>スマホを横に持ってください</p>
+    <p class="sub">横持ちになったら自動でVRが始まります</p>
+    <button class="cancel-btn" onclick="cancelVR()">キャンセル</button>
+</div>
 
 <div id="ui-panel">
     <div class="panel-header" onclick="togglePanel()">
@@ -202,13 +273,19 @@
             </div>
         </div>
 
-        <div style="padding: 0 5px;">
+        <div class="input-group group-layout">
+            <div class="section-header"><strong>配置設定</strong></div>
             <div class="input-item">
                 <span class="hint">二人の距離: <span id="dist-display" style="color:#333; font-weight:bold;">60cm</span></span>
                 <input type="range" id="distance" min="15" max="2500" value="60" oninput="updateScene()">
                 <div id="dist-hint" style="font-size: 10px; color: #3498db; margin-top: 4px; text-align: right; font-weight: bold; min-height: 15px;"></div>
             </div>
-            <button class="switch-btn" onclick="switchView()">🔄 視点を入れ替える</button>
+        </div>
+
+        <div style="padding: 0 5px;">
+            <button class="switch-btn" onclick="switchView()">🔄 視点を切り替える（現在：名前A 一人称）</button>
+            <button class="vr-btn" onclick="startVR()">🥽 スマホVRで見る</button>
+            <div class="vr-hint">スマホを横向きにしてVRゴーグルへ入れてください。<br>画面タップで正面リセット／2本指タップで終了</div>
         </div>
         
         <div id="info-container">
@@ -232,7 +309,8 @@
     </div>
 </div>
 
-<div id="view-label"></div>
+<div id="view-label">名前A の視点</div>
+<div id="vr-divider"></div>
 <div class="crosshair"></div>
 <div id="canvas-container"></div>
 
@@ -268,14 +346,23 @@
 <script type="module">
     import * as THREE from 'https://unpkg.com/three@0.158.0/build/three.module.js';
 
-    let scene, camera, renderer, mannequin, currentView = 'A';
+    let scene, camera, cameraL, cameraR, renderer, mannequin, currentView = 'A';
     let isDragging = false, rotation = { x: 0, y: 0 }, previousTouch = null;
+    let nameLabel = null;
+    const eyePosition = new THREE.Vector3(0, 1.43, 0);
+    // --- スマホVR（左右分割＋ジャイロ） ---
+    let vrMode = false, pendingVR = false, gyroActive = false, needRecenter = false;
+    let gyroQuaternion = null, yawOffsetQuat = new THREE.Quaternion();
+    let wakeLock = null, enteredFullscreen = false;
+    const IPD = 0.064; // 両眼間隔 6.4cm
 
     function init() {
         scene = new THREE.Scene();
         scene.background = new THREE.Color(0xffffff); 
         camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 5000);
         camera.rotation.order = 'YXZ';
+        cameraL = new THREE.PerspectiveCamera(75, 1, 0.01, 5000);
+        cameraR = new THREE.PerspectiveCamera(75, 1, 0.01, 5000);
         renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setPixelRatio(window.devicePixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -289,9 +376,16 @@
         scene.add(mannequin);
 
         window.addEventListener('resize', onWindowResize);
+        window.addEventListener('orientationchange', () => setTimeout(onWindowResize, 300));
         setupControls();
         window.updateScene = updateScene;
         window.switchView = switchView;
+        window.startVR = startVR;
+        window.exitVR = exitVR;
+        window.cancelVR = cancelVR;
+        document.addEventListener('fullscreenchange', () => {
+            if (vrMode && enteredFullscreen && !document.fullscreenElement) exitVR();
+        });
         window.shareToX = shareToX;
         window.togglePanel = togglePanel;
         updateScene();
@@ -346,7 +440,8 @@
         
         const eyeRatio = (myGender === 'male') ? 0.904 : 0.903;
         const eyeLevel = myHeight * eyeRatio * 0.01;
-        camera.position.set(0, eyeLevel, 0);
+        eyePosition.set(0, eyeLevel, 0);
+        camera.position.copy(eyePosition);
 
         while(mannequin.children.length > 0) {
             const child = mannequin.children[0];
@@ -417,7 +512,7 @@
             mannequin.add(armAnchor);
         });
 
-        const nameLabel = createTextSprite(`${targetName} (${targetHeight.toFixed(1)}cm)`, "#333", 45, true);
+        nameLabel = createTextSprite(`${targetName} (${targetHeight.toFixed(1)}cm)`, "#333", 45, true);
         nameLabel.position.set(0, h + 0.3, 0);
         mannequin.add(nameLabel);
 
@@ -448,6 +543,124 @@
         window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
     }
 
+
+    async function startVR() {
+        // iOS Safari はジャイロ利用に明示的な許可が必要
+        try {
+            if (typeof DeviceOrientationEvent !== 'undefined' &&
+                typeof DeviceOrientationEvent.requestPermission === 'function') {
+                const res = await DeviceOrientationEvent.requestPermission();
+                if (res !== 'granted') {
+                    const toast = document.getElementById('vr-toast');
+                    toast.style.display = 'block';
+                    setTimeout(() => { toast.style.display = 'none'; }, 5000);
+                }
+            }
+        } catch (e) { /* 許可なしでも分割表示は続行 */ }
+        if (window.innerHeight > window.innerWidth) {
+            // 縦持ちの間はお家デートと同じ横持ち案内を出し、横になったら自動で開始
+            pendingVR = true;
+            updateOrientationOverlay();
+            return;
+        }
+        enterVR();
+    }
+
+    async function enterVR() {
+        pendingVR = false;
+        vrMode = true;
+        gyroActive = false;
+        needRecenter = true;
+        yawOffsetQuat.identity();
+        document.body.classList.add('vr-mode');
+        if (nameLabel) nameLabel.visible = false;
+        window.addEventListener('deviceorientation', onDeviceOrientation);
+        try {
+            if (document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+                enteredFullscreen = !!document.fullscreenElement;
+            }
+        } catch (e) { enteredFullscreen = false; }
+        try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) {}
+        try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+        onWindowResize();
+    }
+
+    function cancelVR() {
+        pendingVR = false;
+        updateOrientationOverlay();
+        if (vrMode) exitVR();
+    }
+
+    function updateOrientationOverlay() {
+        const overlay = document.getElementById('orientation-overlay');
+        const isPortrait = window.innerHeight > window.innerWidth;
+        overlay.style.display = ((pendingVR || vrMode) && isPortrait) ? 'flex' : 'none';
+    }
+
+    function exitVR() {
+        pendingVR = false;
+        updateOrientationOverlay();
+        if (!vrMode) return;
+        vrMode = false;
+        gyroActive = false;
+        document.body.classList.remove('vr-mode');
+        if (nameLabel) nameLabel.visible = true;
+        window.removeEventListener('deviceorientation', onDeviceOrientation);
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        enteredFullscreen = false;
+        try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+        if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+        onWindowResize();
+    }
+
+    function onDeviceOrientation(e) {
+        if (e.alpha === null || e.beta === null || e.gamma === null) return;
+        const alpha = THREE.MathUtils.degToRad(e.alpha);
+        const beta = THREE.MathUtils.degToRad(e.beta);
+        const gamma = THREE.MathUtils.degToRad(e.gamma);
+        const orient = THREE.MathUtils.degToRad((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+        const euler = new THREE.Euler(beta, alpha, -gamma, 'YXZ');
+        const q = new THREE.Quaternion().setFromEuler(euler);
+        q.multiply(new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5))); // カメラを画面の裏側へ向ける
+        q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -orient));
+        gyroQuaternion = q;
+        gyroActive = true;
+        if (needRecenter) {
+            // 今向いている水平方向を「相手がいる正面(-z)」に合わせる
+            const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+            const offset = Math.atan2(f.x, -f.z);
+            yawOffsetQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), offset);
+            needRecenter = false;
+        }
+    }
+
+    function applyOrientation() {
+        camera.position.copy(eyePosition);
+        if (vrMode && gyroActive && gyroQuaternion) {
+            camera.quaternion.copy(yawOffsetQuat).multiply(gyroQuaternion);
+        } else {
+            camera.rotation.set(rotation.x, rotation.y, 0);
+        }
+    }
+
+    function renderStereo() {
+        const w = window.innerWidth, h = window.innerHeight;
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        renderer.setScissorTest(true);
+        [[cameraL, -1, 0], [cameraR, 1, w / 2]].forEach(([cam, side, x]) => {
+            cam.position.copy(eyePosition).addScaledVector(right, side * IPD / 2);
+            cam.quaternion.copy(camera.quaternion);
+            cam.aspect = (w / 2) / h;
+            cam.updateProjectionMatrix();
+            renderer.setViewport(x, 0, w / 2, h);
+            renderer.setScissor(x, 0, w / 2, h);
+            renderer.render(scene, cam);
+        });
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, w, h);
+    }
+
     function switchView() { currentView = (currentView === 'A') ? 'B' : 'A'; updateScene(); }
     
     function setupControls() {
@@ -460,9 +673,16 @@
         container.addEventListener('mousedown', () => isDragging = true);
         window.addEventListener('mouseup', () => isDragging = false);
         window.addEventListener('mousemove', (e) => { if(isDragging) onMove(e.movementX, e.movementY); });
-        container.addEventListener('touchstart', (e) => { isDragging = true; previousTouch = e.touches[0]; }, { passive: false });
+        container.addEventListener('touchstart', (e) => {
+            if (vrMode) {
+                if (e.touches.length >= 2) exitVR();
+                else needRecenter = true;
+                return;
+            }
+            isDragging = true; previousTouch = e.touches[0];
+        }, { passive: false });
         window.addEventListener('touchmove', (e) => {
-            if (!isDragging || !previousTouch) return;
+            if (vrMode || !isDragging || !previousTouch) return;
             const touch = e.touches[0];
             onMove(touch.clientX - previousTouch.clientX, touch.clientY - previousTouch.clientY);
             previousTouch = touch;
@@ -470,14 +690,26 @@
         window.addEventListener('touchend', () => { isDragging = false; previousTouch = null; });
     }
     
-    function onWindowResize() { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+    function onWindowResize() {
+        camera.aspect = window.innerWidth/window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        if (pendingVR && window.innerWidth >= window.innerHeight) {
+            enterVR();
+            return;
+        }
+        if (vrMode && window.innerWidth >= window.innerHeight) needRecenter = true;
+        updateOrientationOverlay();
+    }
     
-    function animate() { 
-        requestAnimationFrame(animate); 
+    function animate() {
+        requestAnimationFrame(animate);
+        applyOrientation();
         if (mannequin && mannequin.userData.headGroup) {
             mannequin.userData.headGroup.lookAt(camera.position);
         }
-        renderer.render(scene, camera); 
+        if (vrMode) renderStereo();
+        else renderer.render(scene, camera);
     }
     
     init();
@@ -520,6 +752,7 @@
   }
 })();
 </script>
+
 <script src="/simulator/lang-button.js"></script>
 </body>
 </html>
