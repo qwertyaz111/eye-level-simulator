@@ -36,7 +36,7 @@
         /* ★追加: 折りたたんだ（閉じた）時のスタイル定義 */
         #ui-panel.collapsed {
             max-height: none !important;
-            padding: 10px 15px !important;
+            padding: 8px 10px !important;
             overflow: hidden !important;
             width: auto;
             max-width: calc(100vw - 20px);
@@ -69,7 +69,8 @@
         }
 
         #toggle-text { font-size: 12px; font-weight: bold; color: #666; background: #eee; padding: 4px 10px; border-radius: 10px; white-space: nowrap; }
-        .collapsed #ui-content { display: none; }
+        .collapsed #ui-content, .collapsed .app-title { display: none; }
+        .collapsed .panel-header { margin: 0; padding: 0; border-bottom: none; position: static; }
 
         .app-title { font-size: 1.2rem; margin: 0; color: #333; font-weight: bold; white-space: nowrap; }
         .app-description { font-size: 11px; color: #777; margin-top: 8px; margin-bottom: 5px; line-height: 1.5; text-align: center; }
@@ -159,7 +160,7 @@
         .info-value { font-weight: 800; font-size: 18px; color: #2c3e50; font-variant-numeric: tabular-nums; }
         .unit { font-size: 11px; margin-left: 3px; color: #7f8c8d; font-weight: normal; }
         
-        #view-label { position: absolute; bottom: 20px; right: 15px; background: rgba(0,0,0,0.7); color: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: bold; z-index: 90; pointer-events: none; }
+        #view-label { position: absolute; bottom: 20px; right: 15px; background: rgba(0,0,0,0.7); color: white; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: bold; z-index: 90; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
         #canvas-container { width: 100vw; height: 100vh; cursor: move; touch-action: none; }
         .crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; border: 2px solid rgba(0,0,0,0.15); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
         .vr-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, #6c5ce7, #00b8d9); color: white; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; font-size: 15px; -webkit-tap-highlight-color: transparent; margin-bottom: 6px; box-shadow: 0 4px 14px rgba(108,92,231,0.35); }
@@ -297,7 +298,7 @@
             <div class="other-tools-link">
                 <p style="font-size: 10px; color: #888; margin-bottom: 8px;">こちらもチェック❣🤩</p>
                 <a href="https://qwertyaz111.github.io/my-site-hub/">
-                    ツール・シミュレーター一覧
+                    体格差シミュレーター一覧
                 </a>
             </div>
 
@@ -309,7 +310,19 @@
     </div>
 </div>
 
-<div id="view-label">名前A の視点</div>
+<div id="view-label" onclick="switchView()">↻ 名前A の視点</div>
+<script>
+    // 視点ボタンの現在表示を本体で同期する（lang-button.js の後付け書き換えに頼らない）
+    window.syncViewBtn = function () {
+        var label = document.getElementById('view-label');
+        var btn = document.querySelector('button[onclick*="switchView"]');
+        if (!label || !btn) return;
+        var text = label.textContent.replace(/↻/g, '').trim();
+        if (!text) return;
+        var name = text === '三人称視点' ? '全体三人称' : text.replace(/\s*の視点$/, ' 一人称');
+        btn.textContent = '🔄 視点を切り替える（現在：' + name + '）';
+    };
+</script>
 <div id="vr-divider"></div>
 <div class="crosshair"></div>
 <div id="canvas-container"></div>
@@ -323,7 +336,7 @@
         const panel = document.getElementById('ui-panel');
         const text = document.getElementById('toggle-text');
         panel.classList.toggle('collapsed');
-        text.innerText = panel.classList.contains('collapsed') ? '開く' : '閉じる';
+        text.innerText = panel.classList.contains('collapsed') ? '設定を表示' : '閉じる';
     }
 
     const uiPanel = document.getElementById('ui-panel');
@@ -436,7 +449,7 @@
         const targetGender = (currentView === 'A') ? gB : gA;
         const targetColor = (currentView === 'A') ? cB : cA;
 
-        document.getElementById('view-label').innerText = `${myName} の視点`;
+        document.getElementById('view-label').innerText = '↻ ' + (`${myName} の視点`); syncViewBtn();
         
         const eyeRatio = (myGender === 'male') ? 0.904 : 0.903;
         const eyeLevel = myHeight * eyeRatio * 0.01;
