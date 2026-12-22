@@ -503,7 +503,7 @@
         });
         mannequin.userData.headGroup = headGroup;
 
-        const neckW = headH * 0.3;
+        const neckW = ((targetGender === 'male' ? 0.26 : 0.21) * (h/1.7) * 0.5) * 0.5; // 首直径=胴体の奥行き(torsoW*0.5)
         const neckGeo = new THREE.CylinderGeometry(neckW, neckW, neckH, 16);
         const neck = new THREE.Mesh(neckGeo, bodyMat);
         neck.position.y = h - headH - (neckH * 0.5);
