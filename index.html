@@ -486,7 +486,7 @@
         function buildBody(heightCm, gender, color, hideHead) {
             const bh = heightCm * 0.01;
             const group = new THREE.Group();
-            const bodyMat = new THREE.MeshPhongMaterial({ color: color, transparent: true, opacity: 0.85 });
+            const bodyMat = new THREE.MeshPhongMaterial({ color: color }); // 二人とも不透明
             const headH = bh * 0.13;
             const neckH = bh * 0.05;
             const torsoH = bh * 0.37;
@@ -515,6 +515,7 @@
             const neckW = (torsoW * 0.5) * 0.5; // 首直径=胴体の奥行き(torsoW*0.5)
             const neck = new THREE.Mesh(new THREE.CylinderGeometry(neckW, neckW, neckH, 16), bodyMat);
             neck.position.y = bh - headH - (neckH * 0.5);
+            if (hideHead) neck.visible = false; // 首も消さないと見下ろした時に画面下へ大きく被る
             group.add(neck);
             const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, torsoH, torsoW * 0.5), bodyMat);
             torso.position.y = legH + (torsoH * 0.5);
@@ -697,7 +698,17 @@
             Math.sin(_pitch),
             Math.cos(rotation.y) * Math.cos(_pitch)
         );
-        const _camLocal = new THREE.Vector3(0, _centerY, 0).addScaledVector(_dirLocal, _headR);
+        // 見下ろした時にカメラが頭球の下端（顎の下）まで下がって胴体の真上に来ると、
+        // 胴体上面が画面いっぱいの平面になってしまう。視線方向はそのままに、
+        // カメラ位置だけは目の高さ付近と顔の前方に留める（目を下へ向ける感じ）。
+        const _downT = Math.max(0, Math.min(1, (-_pitch - 0.55) / 0.7));
+        const _camHoriz = _headR * (Math.cos(_pitch) * (1 - _downT) + 0.82 * _downT);
+        const _camVert = _headR * (Math.sin(_pitch) * (1 - _downT) - 0.08 * _downT);
+        const _camLocal = new THREE.Vector3(
+            Math.sin(rotation.y) * _camHoriz,
+            _centerY + _camVert,
+            Math.cos(rotation.y) * _camHoriz
+        );
         self.headParts.updateWorldMatrix(true, false);
         camera.position.copy(self.headParts.localToWorld(_camLocal));
         const _dirWorld = _dirLocal.clone().transformDirection(self.headParts.matrixWorld);
