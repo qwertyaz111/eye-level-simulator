@@ -370,7 +370,7 @@
 <script type="module">
     import * as THREE from 'https://unpkg.com/three@0.158.0/build/three.module.js';
 
-    let scene, camera, cameraL, cameraR, renderer, mannequin, currentView = 'A';
+    let scene, camera, cameraL, cameraR, renderer, mannequin, ownMannequin, currentView = 'A';
     let isDragging = false, rotation = { x: 0, y: 0 }, previousTouch = null;
     let nameLabel = null;
     const eyePosition = new THREE.Vector3(0, 1.43, 0);
@@ -398,6 +398,8 @@
 
         mannequin = new THREE.Group();
         scene.add(mannequin);
+        ownMannequin = new THREE.Group();
+        scene.add(ownMannequin);
 
         window.addEventListener('resize', onWindowResize);
         window.addEventListener('orientationchange', () => setTimeout(onWindowResize, 300));
@@ -459,6 +461,7 @@
         const targetHeight = (currentView === 'A') ? hB : hA;
         const targetGender = (currentView === 'A') ? gB : gA;
         const targetColor = (currentView === 'A') ? cB : cA;
+        const myColor = (currentView === 'A') ? cA : cB;
 
         document.getElementById('view-label').innerText = '↻ ' + (`${myName} の視点`); syncViewBtn();
         
@@ -467,80 +470,92 @@
         eyePosition.set(0, eyeLevel, 0);
         camera.position.copy(eyePosition);
 
-        while(mannequin.children.length > 0) {
-            const child = mannequin.children[0];
-            if (child.geometry) child.geometry.dispose();
-            if (child.material) { if (child.material.map) child.material.map.dispose(); child.material.dispose(); }
-            mannequin.remove(child);
-        }
+        [mannequin, ownMannequin].forEach(group => {
+            group.traverse(child => {
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) { if (child.material.map) child.material.map.dispose(); child.material.dispose(); }
+            });
+            group.clear();
+        });
 
         const h = targetHeight * 0.01;
-        const bodyMat = new THREE.MeshPhongMaterial({ color: targetColor, transparent: true, opacity: 0.85 });
-        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
-
-        const headH = h * 0.13;
-        const neckH = h * 0.05;
-        const torsoH = h * 0.37;
-        const legH = h * 0.45;
-        
         const targetEyeRatio = (targetGender === 'male') ? 0.904 : 0.903;
         const targetEyeY = h * targetEyeRatio;
 
-        const headGroup = new THREE.Group();
-        headGroup.position.y = targetEyeY; 
-        mannequin.add(headGroup);
+        // 他のシミュレーターと同じ一人称：頭部だけ消し、自分の胴・腕・脚は視界に入れる
+        function buildBody(heightCm, gender, color, hideHead) {
+            const bh = heightCm * 0.01;
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshPhongMaterial({ color: color, transparent: true, opacity: 0.85 });
+            const headH = bh * 0.13;
+            const neckH = bh * 0.05;
+            const torsoH = bh * 0.37;
+            const legH = bh * 0.45;
+            const eyeY = bh * ((gender === 'male') ? 0.904 : 0.903);
+            // 他の健全版と同じ構造：headBox（目の高さ）＋頭球＋目。自分の分は頭部だけ消す
+            const headGroup = new THREE.Group();
+            headGroup.position.y = eyeY;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(headH * 0.8, 16, 16), bodyMat);
+            head.position.set(0, (bh - headH * 0.5) - eyeY, 0);
+            headGroup.add(head);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+            const eyeSize = headH * 0.12;
+            [-1, 1].forEach(side => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeSize, 16, 16), eyeMat);
+                eye.position.set(side * (headH * 0.28), 0, (headH * 0.7));
+                headGroup.add(eye);
+            });
+            if (hideHead) headGroup.visible = false; // 頭部だけ消し、首・胴・腕・脚は残す
+            group.add(headGroup);
+            group.headParts = headGroup;
+            group.headSphere = head;
+            group.headRadius = headH * 0.8;
+            group.eyeLocalY = 0;
+            const torsoW = (gender === 'male' ? 0.26 : 0.21) * (bh/1.7);
+            const neckW = (torsoW * 0.5) * 0.5; // 首直径=胴体の奥行き(torsoW*0.5)
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(neckW, neckW, neckH, 16), bodyMat);
+            neck.position.y = bh - headH - (neckH * 0.5);
+            group.add(neck);
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, torsoH, torsoW * 0.5), bodyMat);
+            torso.position.y = legH + (torsoH * 0.5);
+            group.add(torso);
+            const legW = torsoW * 0.4;
+            const legGeo = new THREE.BoxGeometry(legW, legH, legW);
+            [-1, 1].forEach(side => {
+                const leg = new THREE.Mesh(legGeo, bodyMat);
+                leg.position.set(side * (torsoW * 0.25), legH * 0.5, 0);
+                group.add(leg);
+            });
+            const armW = torsoW * 0.3;
+            const armH = bh * 0.38;
+            const armGeo = new THREE.BoxGeometry(armW, armH, armW);
+            [-1, 1].forEach(side => {
+                const armAnchor = new THREE.Group();
+                armAnchor.position.set(side * (torsoW * 0.6), legH + torsoH - (armW * 0.5), 0);
+                const armMesh = new THREE.Mesh(armGeo, bodyMat);
+                armMesh.position.set(0, -armH * 0.5, 0);
+                armAnchor.rotation.z = side * 0.25;
+                armAnchor.add(armMesh);
+                group.add(armAnchor);
+            });
+            return { group, headGroup };
+        }
 
-        const headGeo = new THREE.SphereGeometry(headH * 0.8, 16, 16);
-        const head = new THREE.Mesh(headGeo, bodyMat);
-        head.position.set(0, (h - headH * 0.5) - targetEyeY, 0);
-        headGroup.add(head);
-
-        const eyeSize = headH * 0.12;
-        [-1, 1].forEach(side => {
-            const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeSize, 16, 16), eyeMat);
-            eye.position.set(side * (headH * 0.28), 0, (headH * 0.7));
-            headGroup.add(eye);
-        });
-        mannequin.userData.headGroup = headGroup;
-
-        const neckW = ((targetGender === 'male' ? 0.26 : 0.21) * (h/1.7) * 0.5) * 0.5; // 首直径=胴体の奥行き(torsoW*0.5)
-        const neckGeo = new THREE.CylinderGeometry(neckW, neckW, neckH, 16);
-        const neck = new THREE.Mesh(neckGeo, bodyMat);
-        neck.position.y = h - headH - (neckH * 0.5);
-        mannequin.add(neck);
-
-        const torsoW = (targetGender === 'male' ? 0.26 : 0.21) * (h/1.7);
-        const torsoGeo = new THREE.BoxGeometry(torsoW, torsoH, torsoW * 0.5);
-        const torso = new THREE.Mesh(torsoGeo, bodyMat);
-        torso.position.y = legH + (torsoH * 0.5);
-        mannequin.add(torso);
-
-        const legW = torsoW * 0.4;
-        const legGeo = new THREE.BoxGeometry(legW, legH, legW);
-        [-1, 1].forEach(side => {
-            const leg = new THREE.Mesh(legGeo, bodyMat);
-            leg.position.set(side * (torsoW * 0.25), legH * 0.5, 0);
-            mannequin.add(leg);
-        });
-
-        const armW = torsoW * 0.3;
-        const armH = h * 0.38;
-        const armGeo = new THREE.BoxGeometry(armW, armH, armW);
-        [-1, 1].forEach(side => {
-            const armAnchor = new THREE.Group();
-            armAnchor.position.set(side * (torsoW * 0.6), legH + torsoH - (armW * 0.5), 0);
-            const armMesh = new THREE.Mesh(armGeo, bodyMat);
-            armMesh.position.set(0, -armH * 0.5, 0);
-            armAnchor.rotation.z = side * 0.25;
-            armAnchor.add(armMesh);
-            mannequin.add(armAnchor);
-        });
+        const targetBody = buildBody(targetHeight, targetGender, targetColor, false);
+        mannequin.add(targetBody.group);
+        mannequin.userData.headGroup = targetBody.headGroup;
+        const ownBody = buildBody(myHeight, myGender, myColor, true);
+        ownMannequin.userData.body = ownBody.group;
+        ownMannequin.add(ownBody.group);
+        ownMannequin.position.set(0, 0, 0);
+        ownMannequin.rotation.y = Math.PI; // 相手(-z)を向く。腕の開きも正面基準に合わせる
 
         nameLabel = createTextSprite(`${targetName} (${targetHeight.toFixed(1)}cm)`, "#333", 45, true);
         nameLabel.position.set(0, h + 0.3, 0);
         mannequin.add(nameLabel);
 
-        mannequin.position.z = -dVal * 0.01;
+        // カメラが頭球表面（顔の位置）にある分、相手を下げて距離スライダーの見え方を従来通りに保つ
+        mannequin.position.z = -dVal * 0.01 - ownBody.group.headRadius;
         const diff = (targetEyeY - eyeLevel) * 100;
         document.getElementById('info').innerHTML = `
             <div class="info-row">
@@ -660,12 +675,33 @@
     }
 
     function applyOrientation() {
-        camera.position.copy(eyePosition);
         if (vrMode && gyroActive && gyroQuaternion) {
+            camera.position.copy(eyePosition);
             camera.quaternion.copy(yawOffsetQuat).multiply(gyroQuaternion);
-        } else {
-            camera.rotation.set(rotation.x, rotation.y, 0);
+            return;
         }
+        // 他の健全版と同じ一人称：カメラは頭球の表面に置き、頭部だけ消す。
+        // ドラッグで見回すと、カメラ自体が球面の上を移動して外向きに見る（首を回す感じ）
+        const self = ownMannequin.userData.body;
+        if (!self) { camera.position.copy(eyePosition); camera.rotation.set(rotation.x, rotation.y, 0); return; }
+        camera.up.set(0, 1, 0);
+        const _headR = self.headRadius;
+        const _centerY = self.headSphere.position.y;
+        const _basePitch = Math.asin(Math.max(-1, Math.min(1, (self.eyeLocalY - _centerY) / _headR))); // 初期位置＝両目の真ん中
+        // 上下は真上・真下の±90°まで（カメラが頭球の一番上・一番下に来る所で止まる）
+        const _pitchLimit = Math.PI / 2 - 0.001;
+        rotation.x = Math.max(-_pitchLimit - _basePitch, Math.min(_pitchLimit - _basePitch, rotation.x));
+        const _pitch = rotation.x + _basePitch;
+        const _dirLocal = new THREE.Vector3(
+            Math.sin(rotation.y) * Math.cos(_pitch),
+            Math.sin(_pitch),
+            Math.cos(rotation.y) * Math.cos(_pitch)
+        );
+        const _camLocal = new THREE.Vector3(0, _centerY, 0).addScaledVector(_dirLocal, _headR);
+        self.headParts.updateWorldMatrix(true, false);
+        camera.position.copy(self.headParts.localToWorld(_camLocal));
+        const _dirWorld = _dirLocal.clone().transformDirection(self.headParts.matrixWorld);
+        camera.lookAt(camera.position.clone().add(_dirWorld));
     }
 
     function renderStereo() {
