@@ -466,7 +466,7 @@
         document.getElementById('view-label').innerText = '↻ ' + (`${myName} の視点`); syncViewBtn();
         
         const eyeRatio = (myGender === 'male') ? 0.904 : 0.903;
-        const eyeLevel = myHeight * eyeRatio * 0.01;
+        const eyeLevel = myHeight * eyeRatio * 0.01 / 1.039; // modelH基準の目の高さ（頭球に合わせる）
         eyePosition.set(0, eyeLevel, 0);
         camera.position.copy(eyePosition);
 
@@ -478,13 +478,13 @@
             group.clear();
         });
 
-        const h = targetHeight * 0.01;
+        const h = targetHeight * 0.01 / 1.039; // modelH基準（名前ラベル・相手の目線用）
         const targetEyeRatio = (targetGender === 'male') ? 0.904 : 0.903;
         const targetEyeY = h * targetEyeRatio;
 
         // 他のシミュレーターと同じ一人称：頭部だけ消し、自分の胴・腕・脚は視界に入れる
         function buildBody(heightCm, gender, color, hideHead) {
-            const bh = heightCm * 0.01;
+            const bh = heightCm * 0.01 / 1.039; // modelH: 頭球の頭頂が入力身長に一致する基準
             const group = new THREE.Group();
             const bodyMat = new THREE.MeshPhongMaterial({ color: color }); // 二人とも不透明
             const headH = bh * 0.13;
